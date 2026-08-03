@@ -26,7 +26,9 @@ License: MIT
 """
 import json
 import os
+import pty
 import re
+import select
 import socket
 import subprocess
 import sys
@@ -281,6 +283,12 @@ class NettopBackend:
 
     nettop -d emits per-interval deltas; a reader thread accumulates them and
     take() drains the accumulator.
+
+    nettop must be given a pty rather than a pipe. Writing to a pipe, its
+    output is block-buffered, so ~9 seconds of samples arrive at once as a
+    single spike with silence in between — which destroys the streak logic
+    (most seconds read zero and look like the reply finished). A pty makes it
+    line-buffered, and `-L` keeps the CSV format even on a terminal.
     """
     name = "nettop"
 
@@ -291,6 +299,7 @@ class NettopBackend:
         self.lock = threading.Lock()
         self.acc_in = 0
         self.proc = None
+        self.master_fd = None
         self.alive = False
         self._start()
 
@@ -299,18 +308,43 @@ class NettopBackend:
         return os.path.exists("/usr/bin/nettop")
 
     def _start(self):
+        master_fd, slave_fd = pty.openpty()
         self.proc = subprocess.Popen(
             ["/usr/bin/nettop", "-P", "-x", "-d", "-L", "0", "-s", "1",
              "-J", "bytes_in,bytes_out"],
-            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+            stdout=slave_fd, stderr=subprocess.DEVNULL, close_fds=True)
+        os.close(slave_fd)
+        self.master_fd = master_fd
         self.alive = True
         threading.Thread(target=self._reader, daemon=True).start()
+
+    def _iter_lines(self):
+        buf = b""
+        while True:
+            try:
+                r, _, _ = select.select([self.master_fd], [], [], 5)
+            except Exception:
+                return
+            if not r:
+                if self.proc.poll() is not None:
+                    return
+                continue
+            try:
+                chunk = os.read(self.master_fd, 65536)
+            except OSError:
+                return
+            if not chunk:
+                return
+            buf += chunk
+            while b"\n" in buf:
+                line, buf = buf.split(b"\n", 1)
+                yield line.decode(errors="ignore").strip()
 
     def _reader(self):
         first_seen = set()
         try:
-            for line in self.proc.stdout:
-                m = self.LINE.match(line.strip())
+            for line in self._iter_lines():
+                m = self.LINE.match(line)
                 if not m:
                     continue
                 proc = m.group("proc")
@@ -328,6 +362,15 @@ class NettopBackend:
             log(f"nettop reader stopped: {e}")
         finally:
             self.alive = False
+            try:
+                if self.master_fd is not None:
+                    os.close(self.master_fd)
+            except OSError:
+                pass
+            try:
+                self.proc.terminate()
+            except Exception:
+                pass
 
     def take(self):
         if not self.alive:

@@ -80,6 +80,13 @@ Selected automatically; override with `backend` in `config.json`.
 | `clash` | A running Clash/mihomo with a unix socket | **More precise.** Sees per-connection stats, so it can isolate `app.notion.com` from the sync channel. Used automatically when the socket exists. |
 | `nettop` | Nothing — `nettop(1)` ships with macOS | **Works everywhere.** Per-process granularity only, so sync traffic is bundled in and the threshold sits higher. |
 
+> **Implementation note if you're reusing this idea:** `nettop` must be handed a
+> **pty**, not a pipe. Against a pipe its output is block-buffered, so roughly nine
+> seconds of samples arrive at once as a single spike followed by silence — which
+> quietly destroys any streak-based logic, because most seconds read zero and look
+> like the stream ended. `-L` keeps the CSV format even on a terminal, so a pty
+> costs nothing.
+
 ## Tuning
 
 Copy `config.example.json` to `config.json`, edit, then restart:
@@ -133,20 +140,25 @@ NOTION_AI_NOTIFY_DEBUG=1 /usr/bin/python3 notion_ai_notify.py
 
 ## Field data
 
-Measured 2026-08-03, clash backend, default thresholds:
+Clash backend, default thresholds, real conversations:
 
 ```
-21:42:43   12s / 591KB   → notified
-21:51:35    9s / 362KB   → notified
-22:04:07   14s / 683KB   → notified
-11 sync-noise events in the same window → all correctly ignored
-1 miss: reply was literally "ok", streamed for under 5s
+reply A   ~12s / ~590KB   → notified
+reply B    ~9s / ~360KB   → notified
+reply C   ~14s / ~680KB   → notified
+
+11 sync-noise bursts in the same session  → all correctly ignored
+1 miss: a two-word reply, streamed for under 5s
 ```
 
-The `nettop` backend is implemented and verified to read traffic correctly, but its
-threshold has **not** yet been calibrated against a large sample of real
-conversations. If you use it, expect to tune `nettop_flow_min_bytes`, and please
-open an issue with what worked for you.
+During generation `app.notion.com` holds a steady 3-15 KB/s for the whole reply,
+while sync bursts spike hard but last only 1-3 seconds. That gap is what the streak
+rule exploits.
+
+The `nettop` backend reads traffic correctly, but its threshold has been calibrated
+against far fewer conversations than the clash one. If you use it, expect to tune
+`nettop_flow_min_bytes` — and please open an issue with the value that worked for
+you.
 
 ## License
 
