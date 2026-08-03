@@ -1,0 +1,15 @@
+{
+  "_comment": "Copy to config.json and edit. Every key is optional; anything you omit falls back to the built-in default. Environment variables named NOTION_AI_NOTIFY_<KEY> take precedence over this file.",
+
+  "backend": "auto",
+  "clash_socket": "/tmp/verge/verge-mihomo.sock",
+
+  "flow_min_bytes": 1000,
+  "nettop_flow_min_bytes": 3000,
+  "streak_enter": 5,
+  "idle_seconds": 5,
+
+  "notify_sound": "Glass",
+  "alert_sound": "Basso",
+  "debug": false
+}
