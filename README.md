@@ -155,10 +155,25 @@ During generation `app.notion.com` holds a steady 3-15 KB/s for the whole reply,
 while sync bursts spike hard but last only 1-3 seconds. That gap is what the streak
 rule exploits.
 
-The `nettop` backend reads traffic correctly, but its threshold has been calibrated
-against far fewer conversations than the clash one. If you use it, expect to tune
-`nettop_flow_min_bytes` — and please open an issue with the value that worked for
-you.
+### Backend cross-check
+
+Both backends sampled the same reply simultaneously, then the recording was replayed
+through the state machine at different thresholds:
+
+```
+clash  (floor 1000 B/s)  → 1 detection, 45s   
+nettop (floor 3000 B/s)  → 1 detection, 41s   agrees with clash (2s sampling lag)
+nettop (floor 5000 B/s)  → 2 detections       splits one reply into two
+```
+
+Per-process totals track the sum of the per-connection streams closely, which is why
+`nettop` works at all despite its coarser view. Note that raising its floor makes
+things *worse*: a mid-reply lull drops below the bar and gets misread as the end.
+Zero false positives across the 279-second window, which contained several sync
+bursts.
+
+Sample size is still small. If you tune `nettop_flow_min_bytes`, please open an issue
+with the value that worked for you.
 
 ## License
 
