@@ -1,10 +1,14 @@
 # notion-ai-notify
 
+> **Project status: Archived (2026-10-18)**
+>
+> Notion has introduced native notification functionality that covers this project's core use case. The project has served its purpose and is no longer actively maintained. The repository is preserved for technical reference; no further releases or feature development are planned. Thanks to everyone who used, contributed to, or learned from it.
+
 Desktop notifications for Notion AI replies on macOS.
 
-Notion's AI quick chat (`Cmd+Shift+J`) finishes **silently** — no sound, no banner,
-nothing. Ask a question, switch to another window, and the only way to learn that
-your answer is ready is to keep going back and looking.
+When this project was created, Notion's AI quick chat (`Cmd+Shift+J`) finished
+**without a completion notification** — no sound or banner. After asking a question,
+you had to keep switching back to check whether the answer was ready.
 
 This is a small launchd agent that fires a native notification the moment a reply
 finishes streaming.
